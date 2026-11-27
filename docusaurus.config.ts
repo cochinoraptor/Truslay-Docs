@@ -82,9 +82,10 @@ const config: Config = {
       {name: 'twitter:card', content: 'summary'},
     ],
     colorMode: {
+      // The Landing is dark-only (html { color-scheme: dark }), so the docs are too.
       defaultMode: 'dark',
-      disableSwitch: false,
-      respectPrefersColorScheme: true,
+      disableSwitch: true,
+      respectPrefersColorScheme: false,
     },
     navbar: {
       title: 'Truslay Docs',
@@ -104,26 +105,42 @@ const config: Config = {
           position: 'left',
           label: 'Quick start',
         },
+        // Sibling Truslay sites: always a new tab, never a dead end.
+        {
+          href: 'https://blog.truslay.com',
+          label: 'Blog',
+          position: 'right',
+          target: '_blank',
+          rel: 'noopener noreferrer',
+        },
         {
           href: 'https://truslay.com',
           label: 'truslay.com',
           position: 'right',
+          target: '_blank',
+          rel: 'noopener noreferrer',
         },
         {
           href: 'https://academy.truslay.com',
           label: 'Academy',
           position: 'right',
+          target: '_blank',
+          rel: 'noopener noreferrer',
         },
         {
           href: 'https://github.com/cochinoraptor/Truslay-SDK',
           label: 'SDK',
           position: 'right',
+          target: '_blank',
+          rel: 'noopener noreferrer',
         },
         {
           href: 'https://github.com/cochinoraptor/Truslay-Docs',
           position: 'right',
           className: 'header-github-link',
           'aria-label': 'Truslay Docs on GitHub',
+          target: '_blank',
+          rel: 'noopener noreferrer',
         },
       ],
     },
@@ -133,9 +150,30 @@ const config: Config = {
         {
           title: 'Product',
           items: [
-            {label: 'truslay.com', href: 'https://truslay.com'},
-            {label: 'Pricing', href: 'https://truslay.com/pricing'},
-            {label: 'Academy', href: 'https://academy.truslay.com'},
+            {
+              label: 'truslay.com',
+              href: 'https://truslay.com',
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            },
+            {
+              label: 'Pricing',
+              href: 'https://truslay.com/pricing',
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            },
+            {
+              label: 'Academy',
+              href: 'https://academy.truslay.com',
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            },
+            {
+              label: 'Blog',
+              href: 'https://blog.truslay.com',
+              target: '_blank',
+              rel: 'noopener noreferrer',
+            },
           ],
         },
         {
@@ -156,6 +194,8 @@ const config: Config = {
             {
               label: 'SDK repository',
               href: 'https://github.com/cochinoraptor/Truslay-SDK',
+              target: '_blank',
+              rel: 'noopener noreferrer',
             },
           ],
         },
@@ -192,6 +232,26 @@ const config: Config = {
 
   // Structured data for search engines and answer engines (GEO).
   headTags: [
+    // Same font source and stack as the Landing's index.html.
+    {
+      tagName: 'link',
+      attributes: {rel: 'preconnect', href: 'https://fonts.googleapis.com'},
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'preconnect',
+        href: 'https://fonts.gstatic.com',
+        crossorigin: 'anonymous',
+      },
+    },
+    {
+      tagName: 'link',
+      attributes: {
+        rel: 'stylesheet',
+        href: 'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap',
+      },
+    },
     {
       tagName: 'script',
       attributes: {type: 'application/ld+json'},
