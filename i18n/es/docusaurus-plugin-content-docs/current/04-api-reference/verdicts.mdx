@@ -1,0 +1,85 @@
+---
+title: Veredictos
+sidebar_label: Veredictos
+description: ALLOW, REVIEW y BLOCK — qué significa cada veredicto y por qué cualquier cosa distinta de ALLOW debe detener la acción.
+keywords: [veredictos de Truslay, ALLOW, BLOCK, REVIEW, fail-closed]
+---
+
+import VerdictBadge from '@site/src/components/VerdictBadge';
+
+Cada evaluación termina en exactamente un veredicto. La Compuerta solo trata
+`ALLOW` como permiso para ejecutar.
+
+<div style={{display: 'flex', flexWrap: 'wrap', gap: '0.75rem', margin: '1.5rem 0'}}>
+  <VerdictBadge verdict="ALLOW" reason="policy_allowed" />
+  <VerdictBadge verdict="REVIEW" reason="requires_dual_approval" />
+  <VerdictBadge verdict="BLOCK" reason="policy_denied" />
+</div>
+
+| Veredicto | Tono | Qué significa | Comportamiento de la Compuerta |
+| --- | --- | --- | --- |
+| `ALLOW` | Verde | El grafo de políticas autorizó esta acción y esta carga útil exactas. | La llamada a la herramienta puede ejecutarse. |
+| `REVIEW` | Ámbar | La acción necesita una decisión humana o doble aprobación. | Bloqueada hasta que una persona la resuelva. |
+| `BLOCK` | Rojo | La acción viola la política, o no se pudo tomar la decisión. | La llamada a la herramienta nunca se ejecuta. |
+
+## Cualquier cosa distinta de ALLOW está bloqueada
+
+Este es todo el contrato:
+
+```ts
+const decision = await truslay.evaluateAction({intent, payload});
+
+if (decision.verdict !== 'ALLOW') {
+  throw new Error(`Blocked by Truslay: ${decision.reason}`);
+}
+```
+
+- **`REVIEW` no es una aprobación.** El SDK no tiene canal de aprobación, así
+  que un veredicto de aprobación no puede reanudar la ejecución por sí solo. Una
+  persona debe resolverlo en Prism y la resolución se registra como una nueva
+  decisión firmada.
+- **Fail-closed gana a la disponibilidad.** Si el Firewall es inalcanzable en
+  modo live, el veredicto es `BLOCK` con `reason: "firewall_unavailable"`. Un
+  endpoint roto nunca amplía permisos.
+- **Sin veredicto hay bloqueo.** Si una respuesta falta, está mal formada o no
+  se reconoce, trátala como denegada.
+
+## El sobre
+
+```json
+{
+  "verdict": "BLOCK",
+  "reason": "self_grading_detected",
+  "latencyMs": 0.7,
+  "auditId": "trl_8x9a1c4d",
+  "signature": "ed25519:5f3b…"
+}
+```
+
+| Campo | Por qué existe |
+| --- | --- |
+| `verdict` | La decisión que impone la Compuerta. |
+| `reason` | Un código legible por máquina para logs, enrutado y mensajes al usuario. |
+| `latencyMs` | Prueba de que la decisión fue local, no un viaje de red. |
+| `auditId` | El identificador del registro sellado en el libro. |
+| `signature` | Prueba criptográfica de que esta decisión no se alteró. |
+
+## Códigos de motivo habituales
+
+| Motivo | Veredicto | Significado |
+| --- | --- | --- |
+| `policy_denied` | `BLOCK` | El grafo de políticas denegó la acción. |
+| `requires_dual_approval` | `REVIEW` | Una segunda persona debe aprobarla. |
+| `self_grading_detected` | `BLOCK` | Un agente intentó una acción reservada a personas. |
+| `sandbox_mode` | `ALLOW` | Sandbox decidió en local; no se envió nada aguas arriba. |
+| `firewall_unavailable` | `BLOCK` | El modo live no pudo alcanzar una decisión válida. |
+
+## Los veredictos son evidencia, no logs
+
+Una línea de log dice lo que imprimió un servicio. Un veredicto de Truslay se
+sella con una firma y se añade a un libro, y su raíz se ancla para verificación
+externa. Por eso un veredicto puede usarse en una auditoría: demuestra qué se
+decidió, para qué acción y cuándo.
+
+Lee [Las 8 capas](/es/docs/architecture/the-8-layers) para ver dónde se produce
+y se sella cada veredicto.

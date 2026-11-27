@@ -1,0 +1,82 @@
+---
+title: SDK (Sovereign Edge) frente a Firewall (Trust Core)
+sidebar_label: SDK vs Firewall
+description: El SDK aplica las políticas dentro de tu runtime; el Firewall gobierna y notariza la flota. Dos mitades de la misma capa de confianza.
+keywords: [SDK de Truslay, Firewall de Truslay, sovereign edge, trust core, on-premise]
+---
+
+Truslay no es un wrapper, ni «un servidor por el que pasa el tráfico». Se
+distribuye como dos mitades complementarias: un **Sovereign Edge** que aplica
+las políticas dentro de tu código, y un **Trust Core** que gobierna y notariza
+la flota.
+
+## De un vistazo
+
+| | SDK — Sovereign Edge | Firewall — Trust Core |
+| --- | --- | --- |
+| Qué es | Motor de ejecución local-first, sin dependencia de red | Sistema de gobierno y notaría inmutable |
+| Dónde se ejecuta | Dentro de tu proceso / runtime de agentes | Tu plano de control + libro descentralizado |
+| Capas | 1 Signal · 2 Lattice · 3 Shield · 4 Gate · 5 Seal · 6 Ledger | 7 Anchor · 8 Prism |
+| Latencia | Menos de 1 ms | Anclaje y reporting asíncronos |
+| Bloquea la ejecución | Sí — físicamente, fail-closed | No — gobierna, notariza y observa |
+| Es dueño de | Aplicación de políticas, firma local | Política de flota, auditoría inmutable, paneles |
+| Requiere red | No | Sí para el anclaje; opcional para la auditoría local |
+
+## El SDK: el guardián en tu código
+
+El SDK es el **ejecutor**. Vive en el mismo proceso que el agente y responde a
+una pregunta antes de cada llamada arriesgada: ¿está permitida esta acción?
+
+- **Cobertura:** capas 1 a 6, incluido el libro local.
+- **Alcance:** intercepción de la intención, evaluación del grafo de políticas,
+  bloqueo físico de la llamada a la herramienta y firma criptográfica local.
+- **Garantía:** protege al agente con la red desconectada.
+
+```ts
+const truslay = new TruslayUniversalClient(
+  {mode: 'collaboration', firewallMode: 'live', apiKey: process.env.TRUSLAY_API_KEY},
+  'agent',
+);
+
+const decision = await truslay.evaluateAction({
+  intent: 'database_write',
+  payload: {table: 'invoices', rows: 1},
+});
+```
+
+## El Firewall: la cámara acorazada en la red
+
+El Firewall es el **cerebro de políticas y la notaría inmutable**. Recibe los
+hashes firmados por el SDK, los encadena en un libro, ancla la raíz de ese
+libro y hace la pista visible para las personas.
+
+- **Cobertura:** capas 7 y 8.
+- **Alcance:** verdad criptográfica para toda la flota, gestión de políticas
+  macro, interfaz de auditoría humana y exportación de evidencias.
+- **Garantía:** una decisión registrada una vez no puede reescribirse en
+  silencio.
+
+## La sinergia
+
+1. El agente propone una acción.
+2. El SDK intercepta la intención y la evalúa **en local** en milisegundos.
+3. Si la acción es segura, el SDK la sella y permite que se ejecute.
+4. Si la acción es compleja, se deniega o necesita contexto humano, el SDK
+   envía el hash firmado al Firewall.
+5. El Firewall lo ancla y lo muestra en Prism para auditoría y escalado.
+
+## ¿Por qué no un wrapper?
+
+Un wrapper filtra texto. Truslay quita la decisión de las manos del modelo:
+
+| | Guardrail típico | Truslay |
+| --- | --- | --- |
+| Decisión | Un segundo modelo puntúa el prompt | Un grafo de políticas evalúa la intención |
+| Modo de fallo | Fail-open (permite si duda) | Fail-closed (bloquea si duda) |
+| Aplicación | Sugerencia en el prompt | Llamada a herramienta bloqueada en la Compuerta |
+| Evidencia | Fila de log editable | Decisión firmada + raíz del libro anclada |
+| Sin conexión | Normalmente inutilizable | Capas 1–6 plenamente funcionales |
+
+Ambas mitades se despliegan dentro de tu perímetro. Consulta
+[Despliegue on-premise](/es/docs/security/on-premise-deployment) para la
+topología air-gapped.

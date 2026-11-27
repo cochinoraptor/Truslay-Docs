@@ -1,0 +1,93 @@
+---
+title: Qu'est-ce que Truslay ?
+sidebar_label: Qu'est-ce que Truslay ?
+description: Truslay n'est pas une passerelle de paiement ni un filtre de texte probabiliste. C'est un pipeline déterministe local-first à 8 couches pour les agents IA autonomes.
+keywords: [Truslay, sécurité IA déterministe, fail-closed, 8 couches, sovereign edge]
+---
+
+**Truslay n'est pas une passerelle de paiement (ce n'est pas « Trustly ») et ce
+n'est pas un filtre de texte probabiliste.** C'est un **pipeline déterministe
+local-first à 8 couches** qui décide ce qu'un agent IA autonome est autorisé à
+faire *avant* l'exécution de l'appel d'outil, bloque l'appel lorsque la réponse
+est non, et signe la décision pour qu'elle puisse être prouvée ensuite.
+
+La plupart des garde-fous inspectent un prompt et espèrent que le modèle se
+comporte bien. Truslay retire la décision des mains du modèle.
+
+:::warning Nom et périmètre
+
+Truslay est une couche indépendante d'exécution et d'audit déterministes pour
+les agents IA. Elle n'est affiliée ni à **Trustly** (paiements) ni à
+**TrustLayer** (vérification d'assurance). Toute ressemblance de nom est
+fortuite.
+
+:::
+
+## Ce que c'est, et ce que ce n'est pas
+
+| Truslay est | Truslay n'est pas |
+| --- | --- |
+| Un moteur de politiques déterministe évalué **avant** l'exécution | Un filtre de prompts qui note du texte et espère |
+| **Fail-closed** : pas de décision, pas d'exécution | Une suggestion fail-open adressée au modèle |
+| Un runtime local-first **sans dépendance réseau** pour les couches 1–6 | Un proxy qui a besoin du cloud pour protéger un agent |
+| Un registre signé append-only de chaque verdict | Une table de logs modifiable par n'importe qui |
+| Deux moitiés : Sovereign Edge (SDK) + Trust Core (Firewall) | Un wrapper autour d'un fournisseur de modèles |
+
+## Le pipeline déterministe à 8 couches
+
+| # | Couche | Rôle | S'exécute dans |
+| --- | --- | --- | --- |
+| 01 | **Signal** | Intercepte l'intention de l'agent avant tout appel d'outil ; normalise l'action, l'acteur et la charge utile. | SDK |
+| 02 | **Lattice** | Évalue l'intention contre le graphe de politiques : plafonds, listes blanches, rôles, double approbation. | SDK |
+| 03 | **Shield** | Applique les règles de domaine (finance, RH, données de santé, juridique, cyber, DevOps, commerce, support, réservation). | SDK |
+| 04 | **Gate** | Applique le verdict au niveau système : l'appel d'outil est bloqué, pas « déconseillé ». | SDK |
+| 05 | **Seal** | Signe la décision localement avec une signature cryptographique, pour que le verdict ne puisse plus être modifié. | SDK |
+| 06 | **Ledger** | Consigne la décision scellée dans le registre local append-only, disponible hors ligne. | SDK |
+| 07 | **Anchor** | Ancre les racines du registre sur un réseau décentralisé pour un audit immuable et vérifiable par un tiers. | Firewall |
+| 08 | **Prism** | Observabilité de flotte : tableaux de bord, analytique des politiques, audit humain et export de preuves. | Firewall |
+
+Les couches 1 à 6 forment le **sovereign edge** : elles s'exécutent dans votre
+processus et n'attendent jamais un aller-retour réseau. Les couches 7 et 8
+forment le **trust core** : elles transforment des décisions locales en preuves
+immuables pour toute la flotte.
+
+Lisez le détail complet dans [Les 8 couches](/fr/docs/architecture/the-8-layers).
+
+## Pourquoi le déterminisme compte
+
+Un garde-fou fondé sur un LLM est un second modèle qui devine ce que le premier a
+voulu dire. Il est probabiliste, sensible à l'injection de prompt et échoue
+ouvert lorsqu'il n'est pas sûr. Truslay évalue l'intention contre un **graphe de
+politiques** :
+
+- La même intention, le même acteur et la même charge utile contre le même
+  graphe produisent le même verdict, à chaque fois.
+- La décision porte un code de motif (`policy_denied`, `self_grading_detected`,
+  `firewall_unavailable`, …) plutôt qu'un score de similarité.
+- Si le moteur ne peut pas décider, la Porte bloque. La disponibilité n'élargit
+  jamais les permissions.
+
+## SDK (Sovereign Edge) vs Firewall (Trust Core)
+
+Truslay se distribue en deux moitiés complémentaires.
+
+**Le SDK — `@truslay/sdk` — est le Sovereign Edge.** C'est une bibliothèque
+locale qui vit dans votre code, intercepte les actions de l'agent, évalue les
+politiques et bloque l'exécution en fail-closed. Il couvre les couches 1 à 6 en
+moins d'une milliseconde et n'a pas besoin d'internet pour protéger l'agent.
+
+**Le Firewall est le Trust Core.** Il reçoit les hachages signés par le SDK, les
+chaîne dans un registre immuable, ancre la racine sur un réseau décentralisé et
+expose le tableau de bord Prism pour la supervision humaine. Il gouverne et
+notarise ; il n'est pas sur le chemin critique de chaque appel d'outil.
+
+| | SDK — Sovereign Edge | Firewall — Trust Core |
+| --- | --- | --- |
+| S'exécute | Dans votre processus | Votre plan de contrôle + registre décentralisé |
+| Couches | 1–6 | 7–8 |
+| Latence | Moins de 1 ms, hors ligne | Ancrrage et reporting asynchrones |
+| Bloque l'exécution | Oui, physiquement | Non, il gouverne et observe |
+| Est responsable de | Application des politiques, signature locale | Politique de flotte, audit immuable, tableaux de bord |
+
+Continuez avec [SDK vs Firewall](/fr/docs/architecture/sdk-vs-firewall), ou
+passez directement au [démarrage rapide](/fr/docs/introduction/quick-start).

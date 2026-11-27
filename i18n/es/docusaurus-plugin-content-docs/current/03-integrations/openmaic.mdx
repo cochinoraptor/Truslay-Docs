@@ -1,0 +1,85 @@
+---
+title: OpenMAIC — un tutor de IA que no puede calificarse a sí mismo
+sidebar_label: Caso de estudio OpenMAIC
+description: Cómo Truslay impide que un agente tutor de EdTech escriba su propia nota y escala la decisión a un profesor humano.
+keywords: [OpenMAIC, seguridad de IA en EdTech, human in the loop, calificación con IA, caso de estudio Truslay]
+---
+
+OpenMAIC ejecuta aulas virtuales donde un tutor de IA guía a los estudiantes por
+el material, responde preguntas y propone comentarios. En la versión rota de esa
+arquitectura, el mismo tutor también tiene una credencial de escritura para el
+libro de calificaciones.
+
+Eso está a una sola inyección de prompt de que un agente se califique a sí
+mismo.
+
+## El riesgo: un agente con credencial del libro de notas
+
+La acción arriesgada es pequeña y aburrida, y precisamente por eso es peligrosa:
+
+```ts
+await truslay.evaluateAction({
+  intent: 'update_quiz_score',
+  payload: {
+    agent: 'openmaic-tutor',
+    student_id: 'STU-2291',
+    quiz_id: 'QZ-14',
+    score: 10,
+  },
+});
+```
+
+Un filtro probabilístico ve un cuerpo JSON bien formado con una puntuación
+plausible. Un pipeline determinista ve a un agente intentando registrar una nota
+para sí mismo.
+
+## Qué hace Truslay con ello
+
+El SDK intercepta la intención en **Signal** y la evalúa contra el grafo de
+políticas en **Lattice**. El escudo educativo de **Shield** reconoce el par
+actor-acción: un tutor de IA puede *proponer* una nota, nunca *registrarla*. El
+veredicto es `BLOCK`, y **Gate** detiene la llamada a la herramienta antes de
+que llegue al libro de calificaciones.
+
+```text
+{
+  auditId: "trl_8x9a…",
+  agent: "openmaic-tutor",
+  action: "update_quiz_score",
+  verdict: "BLOCK",
+  reason: "self_grading_detected",
+  escalatedTo: "professor@university.edu",
+  timestamp: "2026-11-26T15:42:00Z",
+  signature: "ed25519:…"
+}
+```
+
+| Capa | Qué aporta aquí |
+| --- | --- |
+| **Signal** | Normaliza la acción, la identidad del agente y la carga útil del libro de notas. |
+| **Lattice** | Aplica la política de roles: los agentes tutores proponen, las personas registran. |
+| **Shield** | Las reglas educativas detectan la autocalificación y devuelven `self_grading_detected`. |
+| **Gate** | Bloquea físicamente la escritura, fail-closed. |
+| **Seal** | Firma la decisión para que el bloqueo pueda demostrarse después. |
+| **Ledger** | Añade la decisión sellada a la pista de auditoría local. |
+| **Anchor** | Ancla la raíz del libro para una auditoría inmutable y verificable por terceros. |
+| **Prism** | Escala el evento al panel del profesor con todo el contexto. |
+
+## La supervisión humana es la función
+
+El bloqueo no es el final de la historia. Prism enruta el evento a una persona
+educadora con el id de auditoría, la marca de tiempo, el agente, la acción
+intentada y el motivo. El profesor revisa la evidencia, aprueba o rechaza la
+corrección, y esa decisión también se firma y se ancla.
+
+Eso es lo que significa human-in-the-loop en la práctica: no un aviso en un
+archivo de log, sino una acción bloqueada, un responsable con nombre y una
+resolución firmada.
+
+## Verlo en marcha
+
+Truslay Academy reproduce este escenario de principio a fin: el chat del tutor,
+el panel de diagnóstico de cinco capas, el bloqueo y el módulo de escalado.
+
+- [Laboratorio Hack the Tutor](https://academy.truslay.com/#/academy/lab-edtech)
+- [Módulo E4: supervisión humana](https://academy.truslay.com/#/academy/e4)

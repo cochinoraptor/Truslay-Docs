@@ -1,0 +1,84 @@
+---
+title: SDK (Sovereign Edge) vs Firewall (Trust Core)
+sidebar_label: SDK vs Firewall
+description: Le SDK applique les politiques dans votre runtime ; le Firewall gouverne et notarise la flotte. Deux moitiés d'une même couche de confiance.
+keywords: [SDK Truslay, Firewall Truslay, sovereign edge, trust core, sur site]
+---
+
+Truslay n'est pas un wrapper, et ce n'est pas « un serveur par lequel passe le
+trafic ». Il se distribue en deux moitiés complémentaires : un **Sovereign
+Edge** qui applique les politiques dans votre code, et un **Trust Core** qui
+gouverne et notarise la flotte.
+
+## En un coup d'œil
+
+| | SDK — Sovereign Edge | Firewall — Trust Core |
+| --- | --- | --- |
+| Nature | Moteur d'exécution local-first, sans dépendance réseau | Système de gouvernance et notaire immuable |
+| S'exécute | Dans votre processus / runtime d'agents | Votre plan de contrôle + registre décentralisé |
+| Couches | 1 Signal · 2 Lattice · 3 Shield · 4 Gate · 5 Seal · 6 Ledger | 7 Anchor · 8 Prism |
+| Latence | Moins de 1 ms | Ancrrage et reporting asynchrones |
+| Bloque l'exécution | Oui — physiquement, fail-closed | Non — il gouverne, notarise et observe |
+| Est responsable de | Application des politiques, signature locale | Politique de flotte, audit immuable, tableaux de bord |
+| Réseau requis | Non | Oui pour l'ancrage ; optionnel pour l'audit local |
+
+## Le SDK : le gardien dans votre code
+
+Le SDK est l'**exécuteur**. Il vit dans le même processus que l'agent et répond à
+une question avant chaque appel d'outil risqué : cette action est-elle
+autorisée ?
+
+- **Couverture :** couches 1 à 6, y compris le registre local.
+- **Périmètre :** interception de l'intention, évaluation du graphe de
+  politiques, blocage physique de l'appel d'outil et signature cryptographique
+  locale.
+- **Garantie :** il protège l'agent même réseau débranché.
+
+```ts
+const truslay = new TruslayUniversalClient(
+  {mode: 'collaboration', firewallMode: 'live', apiKey: process.env.TRUSLAY_API_KEY},
+  'agent',
+);
+
+const decision = await truslay.evaluateAction({
+  intent: 'database_write',
+  payload: {table: 'invoices', rows: 1},
+});
+```
+
+## Le Firewall : le coffre sur le réseau
+
+Le Firewall est le **cerveau des politiques et le notaire immuable**. Il reçoit
+les hachages signés par le SDK, les chaîne dans un registre, ancre la racine de ce
+registre et rend la piste visible aux humains.
+
+- **Couverture :** couches 7 et 8.
+- **Périmètre :** vérité cryptographique à l'échelle de la flotte, gestion des
+  politiques macro, interface d'audit humaine et export de preuves.
+- **Garantie :** une décision enregistrée une fois ne peut pas être réécrite en
+  silence.
+
+## La synergie
+
+1. L'agent propose une action.
+2. Le SDK intercepte l'intention et l'évalue **localement** en millisecondes.
+3. Si l'action est sûre, le SDK la scelle et la laisse s'exécuter.
+4. Si l'action est complexe, refusée ou nécessite un contexte humain, le SDK
+   pousse le hachage signé vers le Firewall.
+5. Le Firewall l'ancre et l'expose dans Prism pour l'audit et l'escalade.
+
+## Pourquoi pas un wrapper ?
+
+Un wrapper filtre du texte. Truslay retire la décision des mains du modèle :
+
+| | Garde-fou classique | Truslay |
+| --- | --- | --- |
+| Décision | Un second modèle note le prompt | Un graphe de politiques évalue l'intention |
+| Mode de défaillance | Fail-open (autorise en cas de doute) | Fail-closed (bloque en cas de doute) |
+| Application | Suggestion dans le prompt | Appel d'outil bloqué à la Porte |
+| Preuve | Ligne de log modifiable | Décision signée + racine de registre ancrée |
+| Hors ligne | Généralement inutilisable | Couches 1–6 pleinement fonctionnelles |
+
+Les deux moitiés se déploient dans votre périmètre. Voir
+[Déploiement sur site](/fr/docs/security/on-premise-deployment) pour la
+topologie air-gapped.

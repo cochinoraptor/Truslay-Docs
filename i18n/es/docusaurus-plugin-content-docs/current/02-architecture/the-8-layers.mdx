@@ -1,0 +1,82 @@
+---
+title: El pipeline determinista de 8 capas
+sidebar_label: Las 8 capas
+description: Signal, Lattice, Shield, Gate, Seal, Ledger, Anchor y Prism — cómo Truslay decide e impone un veredicto.
+keywords: [Truslay 8 capas, Signal, Lattice, Shield, Gate, Seal, Ledger, Anchor, Prism]
+---
+
+Truslay evalúa cada acción de un agente a través de ocho capas. Las seis
+primeras se ejecutan en local, en tu runtime; las dos últimas convierten esas
+decisiones locales en evidencia para toda la flota.
+
+| # | Capa | Qué hace | Se ejecuta en |
+| --- | --- | --- | --- |
+| 01 | **Signal** | Intercepta la intención del agente antes de llamar a ninguna herramienta; normaliza la acción, el actor y la carga útil. | SDK |
+| 02 | **Lattice** | Evalúa la intención contra el grafo de políticas: límites, listas blancas, roles, doble aprobación. | SDK |
+| 03 | **Shield** | Aplica reglas de dominio (finanzas, RR. HH., PII de salud, legal, ciber, DevOps, comercio, soporte, reservas). | SDK |
+| 04 | **Gate** | Impone el veredicto a nivel de sistema: la llamada a la herramienta se bloquea (fail-closed), no se «desaconseja». | SDK |
+| 05 | **Seal** | Firma la decisión localmente con una firma criptográfica, para que el veredicto no pueda alterarse a posteriori. | SDK |
+| 06 | **Ledger** | Registra la decisión sellada en el libro local append-only, disponible sin conexión. | SDK |
+| 07 | **Anchor** | Ancla las raíces del libro en una red descentralizada para una auditoría inmutable y verificable por terceros (SOX/GDPR). | Firewall |
+| 08 | **Prism** | Observabilidad de flota: paneles, analítica de políticas, auditoría humana y exportación de evidencias. | Firewall |
+
+## Capas 1–6: el Sovereign Edge
+
+Estas capas son el SDK. Son **local-first**: sin viaje de red, sin dependencia
+de la nube y sin presupuesto de latencia por llamada que negociar.
+
+- **Signal** es el único punto de entrada. Recibe una intención (`issue_refund`,
+  `database_write`, `update_quiz_score`, …) más la carga útil real sobre la que
+  actuaría la herramienta, de modo que la política ve los datos, no una
+  descripción de los datos.
+- **Lattice** es la decisión. Las políticas son un grafo —límites, listas
+  blancas, roles, doble aprobación—, no un prompt. La evaluación es
+  determinista, así que la misma entrada produce el mismo veredicto.
+- **Shield** añade semántica de dominio: una política de reembolsos no es una
+  política de calificaciones. Cada escudo codifica las reglas de su dominio y
+  devuelve un código de motivo cuando deniega.
+- **Gate** es el punto de aplicación. Ante cualquier veredicto distinto de
+  `ALLOW`, la llamada a la herramienta nunca se ejecuta. En el pipeline no
+  existe «avisar y continuar».
+- **Seal** firma la decisión. La firma vincula el veredicto, la acción y el
+  motivo, de modo que el registro no puede editarse después sin romperlo.
+- **Ledger** añade la decisión sellada en local, lo que mantiene la pista de
+  auditoría disponible mientras la máquina está sin conexión o aislada.
+
+## Capas 7–8: el Trust Core
+
+El Firewall no filtra tráfico. Gobierna la flota y notariza lo que el edge ya
+decidió.
+
+- **Anchor** agrupa las raíces de los libros locales y las ancla en una red
+  descentralizada. Eso da a un auditor externo algo más fuerte que la base de
+  datos de un proveedor: una raíz que existió en un momento conocido y que no
+  puede reescribirse.
+- **Prism** es la interfaz humana: paneles de flota, analítica de políticas,
+  colas de escalado y exportación de evidencias para cumplimiento (SOX, GDPR).
+
+## Fail-closed por construcción
+
+El pipeline tiene exactamente un comportamiento seguro por defecto: si algo en
+la ruta de decisión falla —un Firewall inalcanzable en modo live, una respuesta
+inválida, una intención no evaluable—, el resultado es `BLOCK`. La
+disponibilidad nunca amplía permisos.
+
+```ts
+const {verdict, reason} = await truslay.evaluateAction({intent, payload});
+
+if (verdict !== 'ALLOW') {
+  // REVIEW y BLOCK se detienen aquí.
+  throw new Error(`Blocked by Truslay: ${reason}`);
+}
+```
+
+## El determinismo es el producto
+
+Los filtros de texto piden a un segundo modelo que adivine qué quiso decir el
+primero. Truslay hace a un grafo de políticas una pregunta con una respuesta
+reproducible. Esa diferencia es lo que hace defendible el veredicto en una
+auditoría, un post-mortem o un tribunal: la misma acción, el mismo grafo, el
+mismo resultado —con una firma que lo demuestra.
+
+Siguiente: [SDK vs Firewall](/es/docs/architecture/sdk-vs-firewall).

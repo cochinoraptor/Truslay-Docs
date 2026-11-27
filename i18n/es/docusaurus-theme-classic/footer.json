@@ -1,0 +1,47 @@
+{
+  "link.title.Product": {
+    "message": "Producto"
+  },
+  "link.title.Developers": {
+    "message": "Desarrolladores"
+  },
+  "link.title.Trust": {
+    "message": "Confianza"
+  },
+  "link.item.label.truslay.com": {
+    "message": "truslay.com"
+  },
+  "link.item.label.Pricing": {
+    "message": "Precios"
+  },
+  "link.item.label.Academy": {
+    "message": "Academy"
+  },
+  "link.item.label.Blog": {
+    "message": "Blog"
+  },
+  "link.item.label.Quick start": {
+    "message": "Inicio rápido"
+  },
+  "link.item.label.SDK methods": {
+    "message": "Métodos del SDK"
+  },
+  "link.item.label.Verdicts": {
+    "message": "Veredictos"
+  },
+  "link.item.label.SDK repository": {
+    "message": "Repositorio del SDK"
+  },
+  "link.item.label.Security audit": {
+    "message": "Auditoría de seguridad"
+  },
+  "link.item.label.On-premise deployment": {
+    "message": "Despliegue on-premise"
+  },
+  "link.item.label.Architecture": {
+    "message": "Arquitectura"
+  },
+  "copyright": {
+    "message": "© 2026 Truslay. Sin relación con Trustly ni TrustLayer."
+  }
+}

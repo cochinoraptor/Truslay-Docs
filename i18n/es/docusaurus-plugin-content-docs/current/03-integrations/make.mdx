@@ -1,0 +1,95 @@
+---
+title: Make
+sidebar_label: Make
+description: Enruta un escenario de Make según el veredicto de Truslay con el módulo HTTP y un Router, hoy mismo y sin acceso a Custom Apps.
+keywords: [Truslay Make, Integromat, seguridad de escenarios, enrutado por veredicto]
+---
+
+Los escenarios de Make pueden condicionar su paso arriesgado al veredicto de
+Truslay. La ruta soportada hoy usa el módulo **HTTP** nativo de Make y un
+**Router**; el módulo Custom App está implementado pero aún no registrado en el
+marketplace de Make.
+
+```text
+[ HTTP · Make a request ]  POST https://n8n.truslay.com/webhook/<your-path>
+        │                 body: { intent, target, payload }
+   [ Router ]
+     ├── ALLOW  → [ Email / Google Sheets / database ]   ← the real action
+     ├── BLOCK  → [ Slack / Email alert ]                ← fail closed
+     └── REVIEW → [ Slack / Email alert ]                ← treated as BLOCK
+```
+
+## Opción A — módulo HTTP (funciona hoy)
+
+1. Añade **HTTP → Make a request**.
+2. Método `POST`, URL: tu webhook de evaluación de Truslay.
+3. Tipo de cuerpo `Raw`, tipo de contenido `JSON`:
+
+   ```json
+   {
+     "intent": "checkout",
+     "target": "make_workflow",
+     "payload": {
+       "order_id": "ORD-1042",
+       "amount": 480
+     }
+   }
+   ```
+
+4. Activa **Parse response: Yes** para que los campos del veredicto se puedan
+   mapear.
+5. Añade un **Router** con el filtro `truslay_verdict = ALLOW` en la acción
+   real, y envía todo lo demás a una rama de alerta.
+
+La respuesta lleva la decisión:
+
+```json
+{
+  "truslay_verdict": "ALLOW",
+  "truslay_reason": "sandbox_mode",
+  "truslay_environment": "sandbox",
+  "truslay_latency_ms": 0,
+  "truslay_audit_id": "trl_9f2c4a71…"
+}
+```
+
+### Reglas que mantienen el flujo fail-closed
+
+- **Enruta por el veredicto, no por el código HTTP.** Un `200` solo significa
+  que la petición se aceptó; la decisión está en `truslay_verdict`.
+- **Solo `ALLOW` continúa.** Manda `BLOCK`, `REVIEW` y cualquier veredicto
+  ausente o inesperado a la rama de alerta —idealmente por la **Fallback** del
+  Router.
+- **El webhook debe devolver la decisión.** Un workflow de n8n configurado con
+  `Respond: Immediately` responde `{"message":"Workflow was started"}`; usa
+  `When Last Node Finishes` con `First Entry JSON`, o un nodo **Respond to
+  Webhook**.
+- **Usa la URL de producción** y mantén el workflow activo. Un workflow
+  inactivo devuelve `404 … not registered`.
+
+## Opción B — módulo Custom App
+
+El repositorio incluye una Custom App de Make (`truslay-make-app`) con una
+acción, **Evaluate Agent Action**:
+
+| Campo | Tipo | Notas |
+| --- | --- | --- |
+| `intent` | select | `webhook_incoming`, `scraping_request`, `database_write`, `checkout`, `agent_navigation` |
+| `shield_id` | text | Opcional, se pasa al SDK como `{shieldId}` |
+| `target` | text | Por defecto `make_workflow` |
+
+Devuelve `verdict`, `reason`, `latencyMs`, `auditId` y un `status` legible. La
+app **no está registrada** en el marketplace de Make y no ha sido revisada por
+Make, así que no puede instalarse desde el catálogo. Hasta que eso cambie, usa
+la Opción A.
+
+## Sandbox frente a live
+
+- **Sandbox** es el modo por defecto: sin credenciales, sin red, determinista.
+  El módulo devuelve `ALLOW` con `reason: "sandbox_mode"` y sin `auditId`,
+  porque no se envía nada aguas arriba.
+- **Live** requiere `firewallMode: 'live'`, una clave de API y una URL de
+  firewall. Sin ellas el SDK lanza un error; un firewall inalcanzable devuelve
+  `BLOCK`.
+
+`REVIEW` no es una aprobación: enrútalo a la rama de alerta igual que `BLOCK`.

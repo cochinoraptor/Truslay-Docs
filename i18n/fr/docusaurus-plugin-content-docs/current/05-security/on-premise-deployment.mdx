@@ -1,0 +1,133 @@
+---
+title: Déploiement sur site et air-gapped
+sidebar_label: Déploiement sur site
+description: Déployez Truslay dans votre propre périmètre. Les couches 1–7 sont souveraines ; le tableau de bord Prism est optionnel et peut aussi être auto-hébergé.
+keywords: [Truslay sur site, sécurité IA air-gapped, IA souveraine, firewall auto-hébergé]
+---
+
+Truslay est conçu pour s'exécuter là où vos agents s'exécutent. Aucune
+dépendance obligatoire au cloud, aucune inspection de prompt côté fournisseur et
+aucune exigence de télémétrie pour le chemin d'application. C'est le modèle de
+déploiement derrière la promesse de souveraineté : **votre infrastructure, vos
+politiques, vos preuves.**
+
+## Ce que couvre « souverain »
+
+| Couches | Où elles s'exécutent | Exigence réseau |
+| --- | --- | --- |
+| 1 Signal → 6 Ledger | Dans votre processus (SDK) | Aucune |
+| 7 Anchor | Votre plan de contrôle, ancrage vers un réseau décentralisé | Sortie vers le réseau d'ancrage, ou différé |
+| 8 Prism | Votre plan de contrôle, ou hébergé par Truslay si vous préférez | Interne uniquement en auto-hébergement |
+
+Les couches 1 à 7 restent dans votre périmètre. Le SDK applique les politiques
+hors ligne et votre Firewall ancre les racines depuis votre propre
+infrastructure. Seule la couche 8 — le tableau de bord humain — est optionnelle,
+et elle peut aussi être auto-hébergée.
+
+## Modèles de déploiement
+
+### 1. SDK embarqué uniquement
+
+L'empreinte la plus faible : installez `@truslay/sdk` dans le runtime de l'agent
+et appliquez les couches 1–6 localement. Les décisions sont signées et
+conservées dans le registre local. Aucun service à exploiter, aucun port entrant
+à ouvrir.
+
+À utiliser lorsque vous avez besoin d'un blocage déterministe immédiat et que
+vous pouvez exporter le registre local vers votre propre SIEM.
+
+### 2. Firewall auto-hébergé + SDK
+
+Ajoutez le conteneur Firewall dans votre VPC pour couvrir les couches 7–8 :
+
+- le SDK évalue localement et pousse des hachages signés ;
+- le Firewall les chaîne, ancre les racines et expose Prism ;
+- les agents continuent d'appliquer les politiques même si le Firewall est
+  arrêté, car l'edge est fail-closed par lui-même.
+
+### 3. Air-gapped
+
+Pour les environnements régulés ou classifiés :
+
+- répliquez le paquet du SDK et les images de conteneur dans votre registre
+  interne ;
+- désactivez l'ancrage sortant et conservez le registre local comme système
+  d'enregistrement ;
+- exécutez Prism sur le réseau interne pour la supervision humaine ;
+- exportez les paquets de preuves selon votre propre calendrier, sur des médias
+  que vous contrôlez.
+
+La couche 7 peut être différée : le registre local reste complet et vérifiable
+hors ligne, et ses racines peuvent être ancrées plus tard lorsqu'un chemin de
+sortie contrôlé est disponible.
+
+## Topologie de référence
+
+```text
+┌──────────────────────────── your perimeter ────────────────────────────┐
+│                                                                        │
+│  Agent runtime                     Control plane                       │
+│  ┌──────────────────┐              ┌──────────────────────────────┐    │
+│  │ SDK              │  signed      │ Firewall                     │    │
+│  │ Signal→Lattice   │  hashes ───▶ │ Ledger chain · Anchor · Prism│    │
+│  │ Shield→Gate→Seal │              │ policies · audit · export    │    │
+│  │ local Ledger     │              └──────────────────────────────┘    │
+│  └──────────────────┘                          │                       │
+│                                                │ optional egress       │
+└────────────────────────────────────────────────┼───────────────────────┘
+                                                 ▼
+                                   decentralized anchoring network
+```
+
+## Configuration
+
+Le SDK lit sa configuration live depuis le client ou l'environnement :
+
+| Variable | Rôle |
+| --- | --- |
+| `TRUSLAY_API_KEY` | Clé d'API pour le Firewall. Ne jamais la committer. |
+| `TRUSLAY_FIREWALL_URL` | URL de base de votre Firewall auto-hébergé. |
+
+```ts
+const truslay = new TruslayUniversalClient(
+  {
+    mode: 'collaboration',
+    firewallMode: 'live',
+    apiKey: process.env.TRUSLAY_API_KEY,
+    firewallUrl: process.env.TRUSLAY_FIREWALL_URL,
+  },
+  'agent',
+);
+```
+
+Gardez la clé dans votre gestionnaire de secrets (secret Docker/Kubernetes,
+Vault, secrets Dokploy) et injectez-la à l'exécution. Ne l'intégrez ni à l'image,
+ni au prompt de l'agent, ni au dépôt.
+
+## Liste de durcissement
+
+- [ ] Images du SDK et du Firewall figées par digest et répliquées dans votre
+      registre.
+- [ ] API du Firewall accessible uniquement depuis le réseau des agents, jamais
+      depuis internet.
+- [ ] TLS entre SDK et Firewall, avec une AC privée si vous en utilisez une.
+- [ ] Clés d'API renouvelées périodiquement et limitées par environnement.
+- [ ] Stockage du registre sur des volumes durables et sauvegardés.
+- [ ] Liste blanche de sortie limitée au réseau d'ancrage, ou désactivée.
+- [ ] Prism derrière SSO et accessible uniquement depuis le réseau interne.
+- [ ] Export de preuves testé avant qu'un auditeur ne le demande.
+- [ ] Sauvegardes restaurables sans accès réseau.
+
+## Exploitation
+
+- **Surveillez les verdicts, pas seulement l'uptime.** Un pic de
+  `firewall_unavailable` signifie que les agents bloquent tout ; c'est sûr, mais
+  c'est un incident.
+- **Gardez l'edge indépendant.** Ne faites pas dépendre l'application du SDK de
+  la joignabilité du Firewall ; il est conçu pour bloquer sans lui.
+- **Traitez les changements de politique comme du code.** Versionez-les,
+  révisez-les et gardez récupérable le graphe qui a produit un verdict avec son
+  `auditId`.
+
+Pour la posture de sécurité derrière ces recommandations, consultez le
+[statut de l'audit HackenProof](/fr/docs/security/hackenproof-audit).

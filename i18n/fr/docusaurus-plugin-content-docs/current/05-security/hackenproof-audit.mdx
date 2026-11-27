@@ -1,0 +1,86 @@
+---
+title: Audit de sécurité (HackenProof)
+sidebar_label: Audit HackenProof
+description: L'audit de sécurité en cours de Truslay avec HackenProof — périmètre, statut et divulgation responsable.
+keywords: [audit de sécurité Truslay, HackenProof, divulgation responsable, sécurité des agents IA]
+---
+
+Truslay fait l'objet d'**un audit de sécurité en cours avec HackenProof**. Cette
+page décrit ce qui est dans le périmètre et comment signaler une vulnérabilité.
+C'est délibérément une page de statut, pas un certificat : aucun résultat
+d'audit n'est revendiqué ici avant la clôture du programme et la publication de
+son rapport.
+
+## Statut
+
+| Élément | État |
+| --- | --- |
+| Auditeur | HackenProof |
+| Mission | En cours |
+| Rapport | Pas encore publié |
+| Périmètre | Chemin de décision du SDK, API du Firewall, scellement et ancrage |
+| Divulgation | Coordonnée, après remédiation |
+
+## Ce qui est dans le périmètre
+
+- **Chemin de décision du SDK** — analyse de l'intention à Signal, évaluation
+  des politiques à Lattice, règles de domaine à Shield, application à Gate et
+  signature à Seal.
+- **API du Firewall** — endpoints de décision authentifiés, gestion des clés et
+  transport.
+- **Registre et ancrage** — intégrité append-only, chaînage par hachage et
+  ancrage des racines.
+- **Durcissement du déploiement** — images de conteneur, valeurs par défaut de
+  configuration et exposition réseau de la topologie sur site.
+
+Hors périmètre de cette page : le site marketing, l'app de formation Academy et
+les services tiers avec lesquels Truslay s'intègre (n8n, Make, Pipedream,
+HackenProof lui-même).
+
+## Propriétés de conception examinées
+
+L'audit n'est pas une formalité pour un produit dont la valeur est la confiance.
+Voici les propriétés en revue :
+
+- **Comportement fail-closed.** Tout chemin d'erreur doit refuser, jamais
+  autoriser.
+- **Déterminisme.** La même intention et le même graphe de politiques doivent
+  produire le même verdict, sans modèle caché dans la boucle.
+- **Intégrité de la signature.** Une décision scellée ne doit pas pouvoir être
+  modifiée sans invalider sa signature.
+- **Isolation des locataires.** Les politiques et preuves d'une flotte ne doivent
+  pas fuiter vers une autre.
+- **Sécurité hors ligne.** Les couches 1–6 ne doivent pas se dégrader lorsque le
+  réseau est indisponible.
+
+## Signaler une vulnérabilité
+
+Si vous pensez avoir trouvé une vulnérabilité :
+
+1. Signalez-la via le **programme Truslay sur HackenProof**, et non dans un
+   ticket public, un post social ou un ticket de support.
+2. Incluez les étapes de reproduction, le composant concerné (SDK, Firewall,
+   Registre, déploiement) et l'impact que vous estimez.
+3. Laissez le temps au triage et à la remédiation avant toute divulgation
+   publique.
+
+Ne testez pas contre des flottes de production qui ne vous appartiennent pas,
+n'accédez pas aux données d'autres locataires et ne lancez pas de tests
+destructifs contre une infrastructure partagée.
+
+## Ce que nous publierons
+
+À la clôture de la mission, nous publierons le résultat de l'audit, l'état de
+remédiation des constats confirmés et la date du rapport. D'ici là, traitez
+« audit en cours » exactement comme tel.
+
+:::note Pas de revendication prématurée
+
+Un audit en cours n'est pas un audit réussi. Toute affirmation sur la posture de
+sécurité de Truslay doit citer le rapport publié une fois qu'il existe, et non
+cette page.
+
+:::
+
+En attendant, pour le durcissement du déploiement, voir
+[Déploiement sur site](/fr/docs/security/on-premise-deployment).

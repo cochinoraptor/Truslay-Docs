@@ -1,0 +1,26 @@
+{
+  "title": {
+    "message": "Truslay Docs"
+  },
+  "logo.alt": {
+    "message": "Truslay"
+  },
+  "item.label.Documentation": {
+    "message": "Documentación"
+  },
+  "item.label.Quick start": {
+    "message": "Inicio rápido"
+  },
+  "item.label.Blog": {
+    "message": "Blog"
+  },
+  "item.label.truslay.com": {
+    "message": "truslay.com"
+  },
+  "item.label.Academy": {
+    "message": "Academy"
+  },
+  "item.label.SDK": {
+    "message": "SDK"
+  }
+}

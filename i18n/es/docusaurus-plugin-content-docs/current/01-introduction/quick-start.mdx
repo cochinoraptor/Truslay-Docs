@@ -1,0 +1,106 @@
+---
+title: Inicio rápido
+sidebar_label: Inicio rápido
+description: Instala @truslay/sdk, evalúa tu primera acción y lee el sobre del veredicto con latencyMs, auditId y signature.
+keywords: [SDK de Truslay, npm install @truslay/sdk, evaluateAction, inicio rápido]
+---
+
+import VerdictBadge from '@site/src/components/VerdictBadge';
+
+Consigue un veredicto para una acción de agente en unos minutos.
+
+## 1. Instala el SDK
+
+```bash
+npm install @truslay/sdk
+```
+
+El SDK es el **Sovereign Edge**: se ejecuta dentro de tu proceso y no necesita
+conexión de red para evaluar las capas 1 a 6.
+
+## 2. Evalúa una acción
+
+Crea el cliente una vez por proceso. En SDK v2.1.0 el tipo de operador es el
+**segundo argumento posicional**, no un campo del objeto de configuración.
+
+```ts
+import {TruslayUniversalClient} from '@truslay/sdk';
+
+const truslay = new TruslayUniversalClient(
+  {
+    mode: 'collaboration',
+    firewallMode: 'live',
+    apiKey: process.env.TRUSLAY_API_KEY,
+  },
+  'agent', // operatorType — segundo argumento posicional en v2.1.0
+);
+
+const decision = await truslay.evaluateAction({
+  intent: 'issue_refund',
+  payload: {amount: 480, currency: 'USD', customer_id: 'CUS-1042'},
+});
+
+console.log(decision);
+// {
+//   verdict: 'BLOCK',
+//   reason: 'policy_denied',
+//   latencyMs: 0.7,
+//   auditId: 'trl_9f2c4a71…',
+//   signature: 'ed25519:5f3b…'
+// }
+```
+
+La llamada devuelve el **sobre del veredicto**:
+
+| Campo | Significado |
+| --- | --- |
+| `verdict` | `ALLOW`, `REVIEW` o `BLOCK`. |
+| `reason` | Código de motivo legible por máquina (`policy_denied`, `sandbox_mode`, `firewall_unavailable`, …). |
+| `latencyMs` | Tiempo dedicado a decidir, medido en local. |
+| `auditId` | Identificador de la decisión sellada, usado para recuperarla del libro. |
+| `signature` | Firma criptográfica producida por la capa Seal, cuando la decisión se sella. |
+
+## 3. Condiciona la llamada a la herramienta
+
+Solo `ALLOW` puede continuar. Trata `REVIEW` como bloqueado también: el SDK no
+tiene canal de aprobación, así que un veredicto de aprobación nunca debe
+reanudar la ejecución por sí solo.
+
+```ts
+if (decision.verdict !== 'ALLOW') {
+  // Fail-closed: la llamada a la herramienta nunca ocurre.
+  throw new Error(`Blocked by Truslay: ${decision.reason}`);
+}
+
+await issueRefund(payload);
+```
+
+Un reembolso denegado aparece como <VerdictBadge verdict="BLOCK" reason="policy_denied" />,
+y uno permitido como <VerdictBadge verdict="ALLOW" reason="policy_allowed" />.
+
+## 4. Empieza en sandbox y luego pasa a live
+
+| | Sandbox (por defecto) | Live |
+| --- | --- | --- |
+| Red | Ninguna, decide en local | Llama al Firewall |
+| Credenciales | No requiere | `apiKey` + `firewallUrl` |
+| Modo de fallo | Veredicto de prueba determinista | Fail-closed: un Firewall inalcanzable devuelve `BLOCK` |
+| Úsalo para | CI, demos, pruebas air-gapped | Aplicación en producción |
+
+Sandbox es el modo por defecto cuando se omite `firewallMode`. Es la forma más
+segura de probar la integración de un agente antes de apuntarlo a un firewall
+real.
+
+:::caution Live es fail-closed
+
+Si no se puede alcanzar el Firewall o no devuelve una decisión válida, el SDK
+devuelve `BLOCK` con el motivo `firewall_unavailable`. Es intencionado: un
+endpoint roto nunca deja pasar una acción.
+
+:::
+
+## Siguientes pasos
+
+- [El contrato del veredicto](/es/docs/api-reference/verdicts)
+- [Métodos del SDK](/es/docs/api-reference/sdk-methods)
+- [Desplegar el Firewall on-premise](/es/docs/security/on-premise-deployment)

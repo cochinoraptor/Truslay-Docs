@@ -1,0 +1,86 @@
+---
+title: Auditoría de seguridad (HackenProof)
+sidebar_label: Auditoría HackenProof
+description: La auditoría de seguridad en curso de Truslay con HackenProof — alcance, estado y divulgación responsable.
+keywords: [auditoría de seguridad Truslay, HackenProof, divulgación responsable, seguridad de agentes de IA]
+---
+
+Truslay está bajo **una auditoría de seguridad en curso con HackenProof**. Esta
+página describe qué está en alcance y cómo reportar una vulnerabilidad. Es
+deliberadamente una página de estado, no un certificado: aquí no se afirma
+ningún resultado de auditoría antes de que el programa cierre y su informe se
+publique.
+
+## Estado
+
+| Elemento | Estado |
+| --- | --- |
+| Auditor | HackenProof |
+| Encargo | En curso |
+| Informe | Aún no publicado |
+| Alcance | Ruta de decisión del SDK, API del Firewall, sellado y anclaje |
+| Divulgación | Coordinada, tras la remediación |
+
+## Qué está en alcance
+
+- **Ruta de decisión del SDK** — análisis de intención en Signal, evaluación de
+  políticas en Lattice, reglas de dominio de Shield, aplicación en Gate y firma
+  en Seal.
+- **API del Firewall** — endpoints de decisión autenticados, gestión de claves y
+  transporte.
+- **Libro y anclaje** — integridad append-only, encadenado por hash y anclaje de
+  raíces.
+- **Hardening del despliegue** — imágenes de contenedor, valores por defecto de
+  configuración y exposición de red de la topología on-premise.
+
+Fuera del alcance de esta página: el sitio de marketing, la app de formación
+Academy y los servicios de terceros con los que Truslay se integra (n8n, Make,
+Pipedream, el propio HackenProof).
+
+## Propiedades de diseño que examina la auditoría
+
+La auditoría no es una formalidad para un producto cuyo valor es la confianza.
+Estas son las propiedades en revisión:
+
+- **Comportamiento fail-closed.** Toda ruta de error debe denegar, nunca
+  permitir.
+- **Determinismo.** La misma intención y el mismo grafo de políticas deben
+  producir el mismo veredicto, sin ningún modelo oculto en el bucle.
+- **Integridad de la firma.** Una decisión sellada no debe poder alterarse sin
+  invalidar su firma.
+- **Aislamiento de inquilinos.** Las políticas y evidencias de una flota no
+  deben filtrarse a otra.
+- **Seguridad sin conexión.** Las capas 1–6 no deben degradarse cuando la red no
+  está disponible.
+
+## Reportar una vulnerabilidad
+
+Si crees que has encontrado una vulnerabilidad:
+
+1. Repórtala a través del **programa de Truslay en HackenProof**, no en un issue
+   público, una publicación social o un ticket de soporte.
+2. Incluye pasos de reproducción, el componente afectado (SDK, Firewall, Libro,
+   despliegue) y el impacto que crees que tiene.
+3. Da tiempo al triaje y a la remediación antes de cualquier divulgación
+   pública.
+
+No pruebes contra flotas de producción que no sean tuyas, no accedas a datos de
+otros inquilinos y no ejecutes pruebas destructivas contra infraestructura
+compartida.
+
+## Qué publicaremos
+
+Cuando cierre el encargo publicaremos el resultado de la auditoría, el estado de
+remediación de los hallazgos confirmados y la fecha del informe. Hasta entonces,
+trata «auditoría en curso» exactamente como eso.
+
+:::note Sin afirmaciones prematuras
+
+Una auditoría en curso no es una auditoría superada. Cualquier afirmación sobre
+la postura de seguridad de Truslay debe citar el informe publicado cuando exista,
+no esta página.
+
+:::
+
+Mientras tanto, para el hardening del despliegue consulta
+[Despliegue on-premise](/es/docs/security/on-premise-deployment).

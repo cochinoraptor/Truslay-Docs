@@ -1,0 +1,85 @@
+---
+title: Pipedream
+sidebar_label: Pipedream
+description: Usa Evaluate Action de Truslay en un workflow de Pipedream y ramifica según el veredicto.
+keywords: [Truslay Pipedream, Evaluate Action, seguridad de workflows]
+---
+
+La app de Truslay para Pipedream condiciona el paso arriesgado de un workflow.
+La acción **Evaluate Action** pregunta al firewall por una intención —un webhook
+entrante, un scraping, una escritura en base de datos, un checkout o una
+navegación de agente— y devuelve `ALLOW`, `REVIEW` o `BLOCK` para que los
+siguientes pasos puedan ramificar.
+
+La app está implementada con su propia identidad visual (`truslay.app.mjs` +
+logo), pero el slug `truslay` **no está registrado** aún en Pipedream. Mientras
+no lo esté, usa la ruta local del proyecto que se describe abajo.
+
+## Conectar la cuenta
+
+La app se basa en claves: un único campo secreto, `api_key`, que Pipedream
+guarda como cuenta conectada y nunca expone en el workflow.
+
+La app se ejecuta en modo `sandbox` por defecto: decide en local, nunca abre la
+red, así que una clave de relleno basta mientras construyes el workflow. Cambiar
+a `live` es una decisión de despliegue en `truslay.app.mjs`
+(`firewallMode: "live"`), no un campo que el autor del workflow pueda ampliar.
+
+## Añadir la acción
+
+Busca **Evaluate Action** (clave `truslay-evaluate-action`), elige la cuenta
+conectada y selecciona:
+
+| Prop | Notas |
+| --- | --- |
+| Intent | `webhook_incoming`, `scraping_request`, `database_write`, `checkout`, `agent_navigation` |
+| Target URL | Opcional, por defecto `pipedream_workflow` |
+| Shield ID | Opcional; si está vacío se usa el escudo por defecto de la cuenta |
+
+La acción devuelve el objeto de veredicto completo:
+
+```json
+{
+  "verdict": "ALLOW",
+  "reason": "sandbox_mode",
+  "latencyMs": 0,
+  "auditId": "trl_9f2c4a71…"
+}
+```
+
+## Proteger los siguientes pasos
+
+Añade un paso `if` sobre `steps.evaluate_action.verdict === "ALLOW"`, o un paso
+Node.js que termine el workflow con cualquier otro valor:
+
+```js
+if (steps.evaluate_action.verdict !== "ALLOW") {
+  $.flow.exit(`Blocked by Truslay: ${steps.evaluate_action.reason}`);
+}
+```
+
+`REVIEW` no es una aprobación. El SDK no tiene canal de aprobación, así que
+cualquier cosa distinta de `ALLOW` debe detener el workflow.
+
+## Usarla antes de que la app esté registrada
+
+El archivo de la acción es un componente ordinario de Pipedream. En un
+**proyecto** de Pipedream:
+
+1. Coloca `actions/evaluate-action/evaluate-action.mjs` en la carpeta
+   `components/truslay/actions/evaluate-action/` del proyecto.
+2. Coloca `truslay.app.mjs` un nivel arriba, en `components/truslay/`.
+3. Añade `"@truslay/sdk": "^2.1.0"` al `package.json` del proyecto.
+
+`defineComponent` es un global del runtime de Pipedream, así que el archivo solo
+se ejecuta dentro de Pipedream; `node --check` basta para validar la sintaxis en
+local.
+
+:::caution El modo live es fail-closed
+
+Si `verdict` siempre es `BLOCK` en modo live, comprueba que la cuenta conectada
+tiene una clave válida para el mismo entorno que el firewall y que la ejecución
+puede alcanzar la red. Un firewall inalcanzable devuelve `BLOCK` en lugar de
+dejar pasar la acción.
+
+:::

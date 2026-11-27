@@ -1,0 +1,20 @@
+{
+  "version.label": {
+    "message": "Suivant"
+  },
+  "sidebar.docsSidebar.category.Introduction": {
+    "message": "Introduction"
+  },
+  "sidebar.docsSidebar.category.Architecture": {
+    "message": "Architecture"
+  },
+  "sidebar.docsSidebar.category.Integrations": {
+    "message": "Intégrations"
+  },
+  "sidebar.docsSidebar.category.API Reference": {
+    "message": "Référence API"
+  },
+  "sidebar.docsSidebar.category.Security": {
+    "message": "Sécurité"
+  }
+}

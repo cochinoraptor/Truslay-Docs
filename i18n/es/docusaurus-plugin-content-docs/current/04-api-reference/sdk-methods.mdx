@@ -1,0 +1,118 @@
+---
+title: Métodos del SDK
+sidebar_label: Métodos del SDK
+description: Configuración de TruslayUniversalClient, opciones de evaluateAction y el sobre del veredicto en @truslay/sdk v2.1.0.
+keywords: [métodos del SDK de Truslay, TruslayUniversalClient, evaluateAction, shieldId]
+---
+
+`@truslay/sdk` expone un cliente y una llamada de decisión. Todo lo demás es
+configuración.
+
+## `new TruslayUniversalClient(config, operatorType)`
+
+```ts
+import {TruslayUniversalClient} from '@truslay/sdk';
+
+const truslay = new TruslayUniversalClient(
+  {
+    mode: 'collaboration',
+    firewallMode: 'live',
+    apiKey: process.env.TRUSLAY_API_KEY,
+    firewallUrl: process.env.TRUSLAY_FIREWALL_URL,
+  },
+  'agent',
+);
+```
+
+| Parámetro | Tipo | Obligatorio | Notas |
+| --- | --- | --- | --- |
+| `config.mode` | `'collaboration' \| 'enforcement'` | Sí | Cómo se comporta el cliente con el stack de agentes que lo rodea. |
+| `config.firewallMode` | `'sandbox' \| 'live'` | No | Por defecto `sandbox`: local y sin conexión. |
+| `config.apiKey` | `string` | Solo en live | Tu clave de API de Truslay. Nunca se registra en logs. |
+| `config.firewallUrl` | `string` | Solo en live | URL base de tu firewall. |
+| `operatorType` | `'agent' \| 'human'` | Sí | **Segundo argumento posicional** en v2.1.0. |
+
+:::caution operatorType es posicional
+
+En v2.1.0, `operatorType` debe ser el segundo argumento. Si se coloca dentro del
+objeto de configuración se ignora en silencio, lo que deja sin aplicar las
+protecciones de `agent`.
+
+:::
+
+## `truslay.evaluateAction(action, options?)`
+
+Evalúa una intención contra el grafo de políticas y devuelve un sobre de
+veredicto. No ejecuta la acción y no reintenta una acción denegada.
+
+```ts
+const decision = await truslay.evaluateAction(
+  {
+    intent: 'issue_refund',
+    payload: {amount: 480, currency: 'USD', customer_id: 'CUS-1042'},
+  },
+  {shieldId: 'finance'},
+);
+```
+
+| Argumento | Tipo | Obligatorio | Notas |
+| --- | --- | --- | --- |
+| `action.intent` | `string` | Sí | La acción que se intenta, p. ej. `issue_refund`, `database_write`. |
+| `action.payload` | `Record<string, unknown>` | Recomendado | Los datos reales sobre los que actuaría la herramienta. |
+| `action.target` | `string` | No | Objetivo lógico de la acción, para acotar políticas. |
+| `options.shieldId` | `string` | No | Aplica un escudo de dominio concreto a esta evaluación. |
+
+## El sobre del veredicto
+
+```ts
+type ActionVerdict = {
+  verdict: 'ALLOW' | 'REVIEW' | 'BLOCK';
+  reason?: string;
+  latencyMs?: number;
+  auditId?: string;
+  signature?: string;
+};
+```
+
+| Campo | Presencia | Significado |
+| --- | --- | --- |
+| `verdict` | Siempre | La decisión. Solo `ALLOW` permite la ejecución. |
+| `reason` | Normalmente | Código de motivo como `policy_denied`, `sandbox_mode`, `firewall_unavailable`. |
+| `latencyMs` | Normalmente | Tiempo de decisión local. `0` en sandbox. |
+| `auditId` | Live | Identificador de la decisión sellada. Ausente en sandbox, donde no se envía nada aguas arriba. |
+| `signature` | Cuando se sella | Firma producida por la capa Seal. |
+
+## Modos
+
+| | Sandbox | Live |
+| --- | --- | --- |
+| `firewallMode` | omitido o `'sandbox'` | `'live'` |
+| Credenciales | Ninguna | `apiKey` + `firewallUrl` |
+| Red | No | Sí |
+| Determinismo | Total, local | Total para la decisión; el anclaje es asíncrono |
+| Comportamiento ante fallo | Devuelve un veredicto de prueba determinista | Lanza error si falta configuración; `BLOCK` si el firewall es inalcanzable |
+
+## Gestión de errores
+
+- **Configuración live incompleta** (sin clave o sin URL con
+  `firewallMode: 'live'`) lanza un error antes de tomar ninguna decisión.
+- **Firewall inalcanzable o inválido** devuelve
+  `{verdict: 'BLOCK', reason: 'firewall_unavailable'}`. Nunca cae a `ALLOW`.
+- **Intención o escudo desconocidos** son denegados por Lattice, no ignorados.
+
+Ramifica siempre por el veredicto, no por la presencia de un error:
+
+```ts
+try {
+  const decision = await truslay.evaluateAction({intent, payload});
+  if (decision.verdict !== 'ALLOW') {
+    return deny(decision.reason ?? 'not_allowed');
+  }
+  return allow();
+} catch (error) {
+  // Los errores de configuración no son permiso para continuar.
+  return deny('evaluation_failed');
+}
+```
+
+Siguiente: [Veredictos](/es/docs/api-reference/verdicts).

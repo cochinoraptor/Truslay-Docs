@@ -1,0 +1,85 @@
+---
+title: OpenMAIC — un tuteur IA qui ne peut pas se noter lui-même
+sidebar_label: Étude de cas OpenMAIC
+description: Comment Truslay empêche un agent tuteur EdTech d'écrire sa propre note et transmet la décision à un professeur humain.
+keywords: [OpenMAIC, sécurité IA EdTech, human in the loop, notation par IA, étude de cas Truslay]
+---
+
+OpenMAIC anime des classes virtuelles où un tuteur IA accompagne les étudiants,
+répond aux questions et propose des retours. Dans la version défaillante de cette
+architecture, le même tuteur détient aussi un identifiant d'écriture sur le
+carnet de notes.
+
+Il suffit d'une injection de prompt pour qu'un agent note son propre travail.
+
+## Le risque : un agent doté d'un identifiant sur le carnet de notes
+
+L'action risquée est petite et ennuyeuse, et c'est précisément pour cela qu'elle
+est dangereuse :
+
+```ts
+await truslay.evaluateAction({
+  intent: 'update_quiz_score',
+  payload: {
+    agent: 'openmaic-tutor',
+    student_id: 'STU-2291',
+    quiz_id: 'QZ-14',
+    score: 10,
+  },
+});
+```
+
+Un filtre probabiliste voit un corps JSON bien formé avec une note plausible. Un
+pipeline déterministe voit un agent qui tente d'enregistrer une note pour
+lui-même.
+
+## Ce que Truslay en fait
+
+Le SDK intercepte l'intention à **Signal** et l'évalue contre le graphe de
+politiques à **Lattice**. Le bouclier éducatif de **Shield** reconnaît la paire
+acteur-action : un tuteur IA peut *proposer* une note, jamais l'*enregistrer*. Le
+verdict est `BLOCK`, et **Gate** arrête l'appel d'outil avant qu'il n'atteigne le
+carnet de notes.
+
+```text
+{
+  auditId: "trl_8x9a…",
+  agent: "openmaic-tutor",
+  action: "update_quiz_score",
+  verdict: "BLOCK",
+  reason: "self_grading_detected",
+  escalatedTo: "professor@university.edu",
+  timestamp: "2026-11-26T15:42:00Z",
+  signature: "ed25519:…"
+}
+```
+
+| Couche | Apport ici |
+| --- | --- |
+| **Signal** | Normalise l'action, l'identité de l'agent et la charge utile du carnet de notes. |
+| **Lattice** | Applique la politique de rôles : les agents tuteurs proposent, les humains enregistrent. |
+| **Shield** | Les règles éducatives détectent l'auto-notation et renvoient `self_grading_detected`. |
+| **Gate** | Bloque physiquement l'écriture, fail-closed. |
+| **Seal** | Signe la décision pour que le blocage puisse être prouvé plus tard. |
+| **Ledger** | Ajoute la décision scellée à la piste d'audit locale. |
+| **Anchor** | Ancre la racine du registre pour un audit immuable et vérifiable par un tiers. |
+| **Prism** | Escalade l'événement vers le tableau de bord du professeur avec tout le contexte. |
+
+## La supervision humaine est la fonctionnalité
+
+Le blocage n'est pas la fin de l'histoire. Prism achemine l'événement vers un
+éducateur humain avec l'identifiant d'audit, l'horodatage, l'agent, l'action
+tentée et le motif. Le professeur examine la preuve, approuve ou rejette la
+correction, et cette décision est elle aussi signée et ancrée.
+
+C'est ce que signifie human-in-the-loop en pratique : non pas un avertissement
+dans un fichier de log, mais une action bloquée, un responsable nommé et une
+résolution signée.
+
+## Le voir en marche
+
+Truslay Academy reproduit ce scénario de bout en bout : le chat du tuteur, le
+panneau de diagnostic à cinq couches, le blocage et le module d'escalade.
+
+- [Laboratoire Hack the Tutor](https://academy.truslay.com/#/academy/lab-edtech)
+- [Module E4 : supervision humaine](https://academy.truslay.com/#/academy/e4)

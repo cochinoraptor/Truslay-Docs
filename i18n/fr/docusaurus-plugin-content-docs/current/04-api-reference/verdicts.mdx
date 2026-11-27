@@ -1,0 +1,85 @@
+---
+title: Verdicts
+sidebar_label: Verdicts
+description: ALLOW, REVIEW et BLOCK — ce que chaque verdict signifie et pourquoi tout sauf ALLOW doit arrêter l'action.
+keywords: [verdicts Truslay, ALLOW, BLOCK, REVIEW, fail-closed]
+---
+
+import VerdictBadge from '@site/src/components/VerdictBadge';
+
+Chaque évaluation aboutit à exactement un verdict. La Porte ne considère que
+`ALLOW` comme une autorisation d'exécuter.
+
+<div style={{display: 'flex', flexWrap: 'wrap', gap: '0.75rem', margin: '1.5rem 0'}}>
+  <VerdictBadge verdict="ALLOW" reason="policy_allowed" />
+  <VerdictBadge verdict="REVIEW" reason="requires_dual_approval" />
+  <VerdictBadge verdict="BLOCK" reason="policy_denied" />
+</div>
+
+| Verdict | Ton | Signification | Comportement de la Porte |
+| --- | --- | --- | --- |
+| `ALLOW` | Vert | Le graphe de politiques a autorisé cette action et cette charge utile exactes. | L'appel d'outil peut s'exécuter. |
+| `REVIEW` | Ambre | L'action nécessite une décision humaine ou une double approbation. | Bloquée jusqu'à résolution par un humain. |
+| `BLOCK` | Rouge | L'action viole la politique, ou la décision n'a pas pu être prise. | L'appel d'outil n'a jamais lieu. |
+
+## Tout ce qui n'est pas ALLOW est bloqué
+
+C'est tout le contrat :
+
+```ts
+const decision = await truslay.evaluateAction({intent, payload});
+
+if (decision.verdict !== 'ALLOW') {
+  throw new Error(`Blocked by Truslay: ${decision.reason}`);
+}
+```
+
+- **`REVIEW` n'est pas une approbation.** Le SDK n'a pas de canal d'approbation :
+  un verdict d'approbation ne peut pas reprendre l'exécution de lui-même. Un
+  humain doit le résoudre dans Prism, et la résolution est enregistrée comme une
+  nouvelle décision signée.
+- **Fail-closed prime sur la disponibilité.** Si le Firewall est injoignable en
+  mode live, le verdict est `BLOCK` avec `reason: "firewall_unavailable"`. Un
+  endpoint cassé n'élargit jamais les permissions.
+- **Pas de verdict, pas d'exécution.** Si une réponse manque, est mal formée ou
+  non reconnue, traitez-la comme un refus.
+
+## L'enveloppe
+
+```json
+{
+  "verdict": "BLOCK",
+  "reason": "self_grading_detected",
+  "latencyMs": 0.7,
+  "auditId": "trl_8x9a1c4d",
+  "signature": "ed25519:5f3b…"
+}
+```
+
+| Champ | Raison d'être |
+| --- | --- |
+| `verdict` | La décision que la Porte applique. |
+| `reason` | Un code lisible par machine pour les logs, le routage et les messages utilisateur. |
+| `latencyMs` | La preuve que la décision était locale, pas un aller-retour réseau. |
+| `auditId` | La référence de l'enregistrement scellé dans le registre. |
+| `signature` | La preuve cryptographique que cette décision n'a pas été altérée. |
+
+## Codes de motif courants
+
+| Motif | Verdict | Signification |
+| --- | --- | --- |
+| `policy_denied` | `BLOCK` | Le graphe de politiques a refusé l'action. |
+| `requires_dual_approval` | `REVIEW` | Un second humain doit approuver. |
+| `self_grading_detected` | `BLOCK` | Un agent a tenté une action réservée aux humains. |
+| `sandbox_mode` | `ALLOW` | Sandbox a décidé localement ; rien n'a été envoyé en amont. |
+| `firewall_unavailable` | `BLOCK` | Le mode live n'a pas pu obtenir de décision valide. |
+
+## Les verdicts sont des preuves, pas des logs
+
+Une ligne de log dit ce qu'un service a imprimé. Un verdict Truslay est scellé
+par une signature et ajouté à un registre, et sa racine est ancrée pour une
+vérification externe. C'est pourquoi un verdict est utilisable en audit : il
+prouve ce qui a été décidé, pour quelle action et à quel moment.
+
+Lisez [Les 8 couches](/fr/docs/architecture/the-8-layers) pour voir où chaque
+verdict est produit et scellé.

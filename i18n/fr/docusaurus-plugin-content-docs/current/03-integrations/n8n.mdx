@@ -1,0 +1,121 @@
+---
+title: n8n
+sidebar_label: n8n
+description: Conditionnez n'importe quelle étape d'un workflow n8n au verdict de Truslay avec le nœud communautaire n8n-nodes-truslay.
+keywords: [Truslay n8n, n8n-nodes-truslay, sécurité des workflows, porte pour agents IA]
+---
+
+Le nœud communautaire **Truslay** place le firewall devant n'importe quelle
+étape d'un workflow. Glissez `Truslay → Evaluate Action → Check Security` entre
+deux nœuds et l'action ne continue que lorsque Truslay répond `ALLOW`.
+
+```text
+[ Webhook ] ──▶ [ Truslay · Check Security ] ──▶ [ HTTP Request ]
+  POST /order      intent: checkout                  runs only on ALLOW
+                   shield: e-commerce
+                   on block: Stop Workflow
+```
+
+## Installer le nœud
+
+Depuis l'interface n8n : **Settings → Community Nodes → Install**, saisissez
+`n8n-nodes-truslay` et acceptez l'avertissement. Les instances auto-hébergées
+doivent activer les paquets communautaires
+(`N8N_COMMUNITY_PACKAGES_ENABLED=true`) et redémarrer n8n.
+
+Auto-hébergé via npm :
+
+```bash
+mkdir -p ~/.n8n/custom && cd ~/.n8n/custom
+npm init -y
+npm install n8n-nodes-truslay
+```
+
+```bash
+export N8N_CUSTOM_EXTENSIONS=/home/node/.n8n/custom
+```
+
+:::note Statut de publication
+
+Le nœud est implémenté dans le dépôt du SDK et n'est pas encore publié sur npm.
+En attendant, installez-le depuis `integrations/n8n` dans
+[Truslay-SDK](https://github.com/cochinoraptor/Truslay-SDK) avec `npm run build`
+et liez le dossier dans votre répertoire d'extensions personnalisées n8n.
+
+:::
+
+## Identifiants
+
+Créez un identifiant **Truslay API** :
+
+| Champ | Signification |
+| --- | --- |
+| **Environment** | `Sandbox` décide localement sans réseau ; `Live` applique via le firewall. |
+| **API Key** | Requise en live, ignorée en sandbox. |
+| **Firewall URL** | URL de base de votre firewall, requise uniquement en live. |
+
+### Sandbox avec une clé factice
+
+Sandbox n'ouvre jamais de connexion : vous pouvez donc construire et tester un
+workflow avant de disposer d'un firewall. Utilisez une clé manifestement fausse
+pour que personne ne la confonde avec un identifiant réel :
+
+```text
+Environment:  Sandbox
+API Key:      trl_sandbox_dummy_key
+Firewall URL: (empty)
+```
+
+La clé factice n'est jamais envoyée : en sandbox, le SDK décide localement et
+renvoie `verdict: "ALLOW"` avec `reason: "sandbox_mode"`. Passez l'identifiant en
+**Live**, avec une vraie clé et l'URL de votre firewall, pour appliquer les
+politiques.
+
+## Réglages du nœud
+
+| Champ | Valeurs |
+| --- | --- |
+| **Resource** | `Evaluate Action` |
+| **Operation** | `Check Security` |
+| **Intent** | `webhook_incoming`, `scraping_request`, `database_write`, `checkout`, `agent_navigation` |
+| **Shield** | `e-commerce`, `finance`, `crm`, `automation`, `none` |
+| **On Block Action** | `Stop Workflow`, `Output Error Item`, `Continue with Warning` |
+
+Le JSON de l'élément entrant est envoyé comme `payload` de l'action : la
+politique voit donc les mêmes données que celles sur lesquelles le nœud suivant
+agirait.
+
+## Comportement du verdict
+
+| Verdict | `Stop Workflow` | `Output Error Item` | `Continue with Warning` |
+| --- | --- | --- | --- |
+| `ALLOW` | l'élément continue | l'élément continue | l'élément continue |
+| `BLOCK` | le nœud lève une erreur, l'exécution s'arrête | élément émis avec `error` | élément émis avec `truslay_warning` |
+
+Chaque élément sortant porte les champs d'audit, quel que soit le verdict :
+`truslay_verdict`, `truslay_reason`, `truslay_environment`,
+`truslay_shield`, `truslay_latency_ms` et `truslay_audit_id`.
+
+## Exemple : Webhook → Truslay → HTTP Request
+
+1. Ajoutez un nœud **Webhook** (`POST`, chemin `order`) et envoyez
+   `{"intent":"checkout","cart_total":120}`.
+2. Ajoutez le nœud **Truslay** : intent `Checkout`, shield `E-Commerce`, on block
+   `Stop Workflow`, identifiant en `Sandbox`.
+3. Ajoutez un nœud **HTTP Request** qui poste `{{ $json }}` vers votre API de
+   commandes.
+4. Exécutez : l'élément arrive avec `truslay_verdict: "ALLOW"` et
+   `truslay_reason: "sandbox_mode"`.
+5. Passez en `Live` avec votre firewall : un checkout refusé s'arrête désormais
+   à Truslay et la HTTP Request ne se déclenche jamais.
+
+:::caution Live est fail-closed
+
+Si le firewall est injoignable ou renvoie une décision invalide, le SDK renvoie
+`BLOCK` avec le motif `firewall_unavailable`. Le nœud le traite comme tout autre
+blocage ; un endpoint cassé ne laisse jamais passer une action.
+
+:::
+
+`REVIEW` est traité comme un blocage : le SDK n'a pas de canal d'approbation, un
+verdict d'approbation ne peut donc pas poursuivre l'exécution.
