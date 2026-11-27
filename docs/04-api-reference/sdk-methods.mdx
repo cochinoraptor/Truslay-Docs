@@ -1,0 +1,118 @@
+---
+title: SDK methods
+sidebar_label: SDK methods
+description: TruslayUniversalClient configuration, evaluateAction options and the verdict envelope in @truslay/sdk v2.1.0.
+keywords: [Truslay SDK methods, TruslayUniversalClient, evaluateAction, shieldId]
+---
+
+`@truslay/sdk` exposes one client and one decision call. Everything else is
+configuration.
+
+## `new TruslayUniversalClient(config, operatorType)`
+
+```ts
+import {TruslayUniversalClient} from '@truslay/sdk';
+
+const truslay = new TruslayUniversalClient(
+  {
+    mode: 'collaboration',
+    firewallMode: 'live',
+    apiKey: process.env.TRUSLAY_API_KEY,
+    firewallUrl: process.env.TRUSLAY_FIREWALL_URL,
+  },
+  'agent',
+);
+```
+
+| Parameter | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `config.mode` | `'collaboration' \| 'enforcement'` | Yes | How the client behaves with the surrounding agent stack. |
+| `config.firewallMode` | `'sandbox' \| 'live'` | No | Defaults to `sandbox`: local and offline. |
+| `config.apiKey` | `string` | Live only | Your Truslay API key. Never logged. |
+| `config.firewallUrl` | `string` | Live only | Base URL of your firewall. |
+| `operatorType` | `'agent' \| 'human'` | Yes | **Second positional argument** in v2.1.0. |
+
+:::caution operatorType is positional
+
+In v2.1.0, `operatorType` must be the second argument. Putting it inside the
+config object is silently ignored, which leaves the `agent` guards unapplied.
+
+:::
+
+## `truslay.evaluateAction(action, options?)`
+
+Evaluates one intent against the policy graph and returns a verdict envelope.
+It does not perform the action and it does not retry a denied action.
+
+```ts
+const decision = await truslay.evaluateAction(
+  {
+    intent: 'issue_refund',
+    payload: {amount: 480, currency: 'USD', customer_id: 'CUS-1042'},
+  },
+  {shieldId: 'finance'},
+);
+```
+
+| Argument | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `action.intent` | `string` | Yes | The action being attempted, e.g. `issue_refund`, `database_write`. |
+| `action.payload` | `Record<string, unknown>` | Recommended | The real data the tool would act on. |
+| `action.target` | `string` | No | Logical target of the action, for policy scoping. |
+| `options.shieldId` | `string` | No | Applies a specific domain shield for this evaluation. |
+
+## The verdict envelope
+
+```ts
+type ActionVerdict = {
+  verdict: 'ALLOW' | 'REVIEW' | 'BLOCK';
+  reason?: string;
+  latencyMs?: number;
+  auditId?: string;
+  signature?: string;
+};
+```
+
+| Field | Presence | Meaning |
+| --- | --- | --- |
+| `verdict` | Always | The decision. Only `ALLOW` permits execution. |
+| `reason` | Usually | Reason code such as `policy_denied`, `sandbox_mode`, `firewall_unavailable`. |
+| `latencyMs` | Usually | Local decision time. `0` in sandbox. |
+| `auditId` | Live | Identifier of the sealed decision. Absent in sandbox, where nothing is sent upstream. |
+| `signature` | When sealed | Signature produced by the Seal layer. |
+
+## Modes
+
+| | Sandbox | Live |
+| --- | --- | --- |
+| `firewallMode` | omitted or `'sandbox'` | `'live'` |
+| Credentials | None | `apiKey` + `firewallUrl` |
+| Network | No | Yes |
+| Determinism | Full, local | Full for the decision; anchoring is asynchronous |
+| Failure behaviour | Returns a deterministic test verdict | Throws on missing config; `BLOCK` when the firewall is unreachable |
+
+## Error handling
+
+- **Missing live configuration** (no key or URL with `firewallMode: 'live'`)
+  throws before any decision is made.
+- **Unreachable or invalid firewall** returns
+  `{verdict: 'BLOCK', reason: 'firewall_unavailable'}`. It never falls back to
+  `ALLOW`.
+- **Unknown intent or shield** is denied by Lattice, not ignored.
+
+Always branch on the verdict, not on the presence of an error:
+
+```ts
+try {
+  const decision = await truslay.evaluateAction({intent, payload});
+  if (decision.verdict !== 'ALLOW') {
+    return deny(decision.reason ?? 'not_allowed');
+  }
+  return allow();
+} catch (error) {
+  // Configuration errors are not permission to proceed.
+  return deny('evaluation_failed');
+}
+```
+
+Next: [Verdicts](/docs/api-reference/verdicts).

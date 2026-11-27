@@ -1,0 +1,82 @@
+---
+title: Security audit (HackenProof)
+sidebar_label: HackenProof audit
+description: Truslay's ongoing security audit with HackenProof — scope, status and responsible disclosure.
+keywords: [Truslay security audit, HackenProof, responsible disclosure, AI agent security]
+---
+
+Truslay is under an **ongoing security audit with HackenProof**. This page
+describes what is in scope and how to report a vulnerability. It is
+deliberately a status page, not a certificate: no audit result is claimed here
+before the program closes and its report is published.
+
+## Status
+
+| Item | State |
+| --- | --- |
+| Auditor | HackenProof |
+| Engagement | In progress |
+| Report | Not published yet |
+| Scope | SDK decision path, Firewall API, sealing and anchoring |
+| Disclosure | Coordinated, after remediation |
+
+## What is in scope
+
+- **SDK decision path** — Signal intent parsing, Lattice policy evaluation,
+  Shield domain rules, Gate enforcement and Seal signing.
+- **Firewall API** — authenticated decision endpoints, key handling and
+  transport.
+- **Ledger and anchoring** — append-only integrity, hash chaining and root
+  anchoring.
+- **Deployment hardening** — container images, configuration defaults and
+  network exposure of the on-premise topology.
+
+Out of scope for this page: the marketing site, the Academy training app and
+third-party services that Truslay integrates with (n8n, Make, Pipedream,
+HackenProof itself).
+
+## Design properties the audit examines
+
+The audit is not a formality for a product whose value is trust. These are the
+properties under review:
+
+- **Fail-closed behaviour.** Every error path must deny, never allow.
+- **Determinism.** The same intent and policy graph must produce the same
+  verdict, with no hidden model in the loop.
+- **Signature integrity.** A sealed decision must not be alterable without
+  invalidating its signature.
+- **Tenant isolation.** One fleet's policies and evidence must not leak into
+  another's.
+- **Offline safety.** Layers 1–6 must not degrade when the network is
+  unavailable.
+
+## Reporting a vulnerability
+
+If you believe you have found a vulnerability:
+
+1. Report it through the **Truslay program on HackenProof** rather than a
+   public issue, a social post or a support ticket.
+2. Include reproduction steps, affected component (SDK, Firewall, Ledger,
+   deployment) and the impact you believe it has.
+3. Allow time for triage and remediation before any public disclosure.
+
+Please do not test against production fleets you do not own, do not access
+other tenants' data, and do not run destructive tests against shared
+infrastructure.
+
+## What we will publish
+
+When the engagement closes we will publish the audit outcome, the remediation
+status of confirmed findings and the date of the report. Until then, treat
+"audit in progress" as exactly that.
+
+:::note No premature claims
+
+An audit in progress is not a passed audit. Any statement about Truslay's
+security posture should cite the published report once it exists, not this
+page.
+
+:::
+
+For deployment hardening in the meantime, see
+[On-premise deployment](/docs/security/on-premise-deployment).

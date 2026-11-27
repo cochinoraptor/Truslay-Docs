@@ -1,0 +1,125 @@
+---
+title: On-premise and air-gapped deployment
+sidebar_label: On-premise deployment
+description: Deploy Truslay inside your own perimeter. Layers 1–7 are sovereign; the Prism dashboard is optional and can also be self-hosted.
+keywords: [Truslay on-premise, air-gapped AI security, sovereign AI, self-hosted firewall]
+---
+
+Truslay is built to run where your agents run. There is no mandatory cloud
+dependency, no vendor-side prompt inspection and no telemetry requirement for
+the enforcement path. This is the deployment model behind the sovereignty
+claim: **your infrastructure, your policies, your evidence.**
+
+## What "sovereign" covers
+
+| Layers | Where they run | Network requirement |
+| --- | --- | --- |
+| 1 Signal → 6 Ledger | Inside your process (SDK) | None |
+| 7 Anchor | Your control plane, anchoring to a decentralized network | Outbound to the anchoring network, or deferred |
+| 8 Prism | Your control plane, or Truslay-hosted if you prefer | Internal only when self-hosted |
+
+Layers 1 to 7 stay inside your perimeter. The SDK enforces offline, and your
+Firewall anchors roots from your own infrastructure. Only layer 8 — the human
+dashboard — is optional, and it can be self-hosted as well.
+
+## Deployment models
+
+### 1. Embedded SDK only
+
+The smallest footprint: install `@truslay/sdk` in the agent runtime and enforce
+layers 1–6 locally. Decisions are signed and kept in the local ledger. No
+service to operate, no inbound port to open.
+
+Use it when you need deterministic blocking now and can export the local ledger
+to your own SIEM.
+
+### 2. Self-hosted Firewall + SDK
+
+Add the Firewall container inside your VPC to cover layers 7–8:
+
+- the SDK evaluates locally and pushes signed hashes;
+- the Firewall chains them, anchors the roots and exposes Prism;
+- agents keep enforcing even if the Firewall is down, because the edge is
+  fail-closed on its own.
+
+### 3. Air-gapped
+
+For regulated or classified environments:
+
+- mirror the SDK package and container images into your internal registry;
+- disable outbound anchoring and keep the local ledger as the system of record;
+- run Prism on the internal network for human oversight;
+- export evidence bundles on your own schedule, on media you control.
+
+Layer 7 can be deferred: the local ledger remains complete and verifiable
+offline, and its roots can be anchored later when a controlled egress path is
+available.
+
+## Reference topology
+
+```text
+┌──────────────────────────── your perimeter ────────────────────────────┐
+│                                                                        │
+│  Agent runtime                     Control plane                       │
+│  ┌──────────────────┐              ┌──────────────────────────────┐    │
+│  │ SDK              │  signed      │ Firewall                     │    │
+│  │ Signal→Lattice   │  hashes ───▶ │ Ledger chain · Anchor · Prism│    │
+│  │ Shield→Gate→Seal │              │ policies · audit · export    │    │
+│  │ local Ledger     │              └──────────────────────────────┘    │
+│  └──────────────────┘                          │                       │
+│                                                │ optional egress       │
+└────────────────────────────────────────────────┼───────────────────────┘
+                                                 ▼
+                                   decentralized anchoring network
+```
+
+## Configuration
+
+The SDK reads its live configuration from the client config or the
+environment:
+
+| Variable | Purpose |
+| --- | --- |
+| `TRUSLAY_API_KEY` | API key for the Firewall. Never commit it. |
+| `TRUSLAY_FIREWALL_URL` | Base URL of your self-hosted Firewall. |
+
+```ts
+const truslay = new TruslayUniversalClient(
+  {
+    mode: 'collaboration',
+    firewallMode: 'live',
+    apiKey: process.env.TRUSLAY_API_KEY,
+    firewallUrl: process.env.TRUSLAY_FIREWALL_URL,
+  },
+  'agent',
+);
+```
+
+Keep the key in your secret manager (Docker/Kubernetes secret, Vault, Dokploy
+secrets) and inject it at runtime. Do not bake it into the image, the agent
+prompt or the repository.
+
+## Hardening checklist
+
+- [ ] SDK and Firewall images pinned by digest, mirrored in your registry.
+- [ ] Firewall API reachable only from the agent network, never the public
+      internet.
+- [ ] TLS between SDK and Firewall, with a private CA if you run one.
+- [ ] API keys rotated on a schedule and scoped per environment.
+- [ ] Ledger storage on durable, backed-up volumes.
+- [ ] Egress allowlist limited to the anchoring network, or disabled.
+- [ ] Prism behind SSO and reachable only from the internal network.
+- [ ] Evidence export tested before an auditor asks for it.
+- [ ] Backups restorable without network access.
+
+## Operating it
+
+- **Monitor verdicts, not uptime alone.** A spike in `firewall_unavailable`
+  means agents are blocking everything; that is safe but it is an incident.
+- **Keep the edge independent.** Do not make the SDK's enforcement depend on
+  the Firewall being reachable; it is designed to block without it.
+- **Treat policy changes like code.** Version them, review them, and keep the
+  graph that produced a verdict retrievable with its `auditId`.
+
+For the security posture behind these recommendations, see the
+[HackenProof audit status](/docs/security/hackenproof-audit).

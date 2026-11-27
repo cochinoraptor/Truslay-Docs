@@ -1,0 +1,80 @@
+---
+title: The 8-Layer Deterministic Pipeline
+sidebar_label: The 8 layers
+description: Signal, Lattice, Shield, Gate, Seal, Ledger, Anchor and Prism — how Truslay decides and enforces a verdict.
+keywords: [Truslay 8 layers, Signal, Lattice, Shield, Gate, Seal, Ledger, Anchor, Prism]
+---
+
+Truslay evaluates every agent action through eight layers. The first six run
+locally, in your runtime; the last two turn those local decisions into
+fleet-wide evidence.
+
+| # | Layer | What it does | Runs in |
+| --- | --- | --- | --- |
+| 01 | **Signal** | Intercepts the agent's intent before any tool is called; normalizes the action, actor and payload. | SDK |
+| 02 | **Lattice** | Evaluates the intent against the policy graph: limits, whitelists, roles, dual approval. | SDK |
+| 03 | **Shield** | Applies domain rules (finance, HR, health-PII, legal, cyber, DevOps, commerce, support, booking). | SDK |
+| 04 | **Gate** | Enforces the verdict at system level: the tool call is blocked (fail-closed), not "advised against". | SDK |
+| 05 | **Seal** | Signs the decision locally with a cryptographic signature, so the verdict cannot be altered after the fact. | SDK |
+| 06 | **Ledger** | Records the sealed decision in the local append-only ledger, available offline. | SDK |
+| 07 | **Anchor** | Anchors ledger roots on a decentralized network for immutable, third-party-verifiable audit (SOX/GDPR). | Firewall |
+| 08 | **Prism** | Fleet observability: dashboards, policy analytics, human audit and evidence export. | Firewall |
+
+## Layers 1–6: the Sovereign Edge
+
+These layers are the SDK. They are **local-first**: no network round trip, no
+cloud dependency, no per-call latency budget to negotiate.
+
+- **Signal** is the only entry point. It receives an intent (`issue_refund`,
+  `database_write`, `update_quiz_score`, …) plus the real payload the tool
+  would act on, so the policy sees the data, not a description of the data.
+- **Lattice** is the decision. Policies are a graph — limits, whitelists,
+  roles, dual approval — not a prompt. Evaluation is deterministic, so the same
+  input yields the same verdict.
+- **Shield** adds domain semantics: a refund policy is not a gradebook policy.
+  Each shield encodes the rules of its domain and returns a reason code when it
+  denies.
+- **Gate** is the enforcement point. On any verdict other than `ALLOW`, the
+  tool call never runs. There is no "warn and continue" in the pipeline.
+- **Seal** signs the decision. The signature binds the verdict, the action and
+  the reason, so the record cannot be edited afterwards without breaking it.
+- **Ledger** appends the sealed decision locally, which keeps the audit trail
+  available while the machine is offline or air-gapped.
+
+## Layers 7–8: the Trust Core
+
+The Firewall does not gate traffic. It governs the fleet and notarizes what the
+edge already decided.
+
+- **Anchor** batches the roots of the local ledgers and anchors them on a
+  decentralized network. That gives an external auditor something stronger than
+  a vendor's database: a root that existed at a known time and cannot be
+  rewritten.
+- **Prism** is the human interface: fleet dashboards, policy analytics,
+  escalation queues and evidence export for compliance (SOX, GDPR).
+
+## Fail-closed, by construction
+
+The pipeline has exactly one safe default: if anything in the decision path
+fails — an unreachable Firewall in live mode, an invalid response, an
+unevaluable intent — the result is `BLOCK`. Availability never widens
+permissions.
+
+```ts
+const {verdict, reason} = await truslay.evaluateAction({intent, payload});
+
+if (verdict !== 'ALLOW') {
+  // REVIEW and BLOCK both stop here.
+  throw new Error(`Blocked by Truslay: ${reason}`);
+}
+```
+
+## Determinism is the product
+
+Text filters ask a second model to guess what the first model meant. Truslay
+asks a policy graph a question with a reproducible answer. That difference is
+what makes the verdict defensible in an audit, a post-mortem, or a courtroom:
+the same action, the same graph, the same result — with a signature that
+proves it.
+
+Next: [SDK vs Firewall](/docs/architecture/sdk-vs-firewall).

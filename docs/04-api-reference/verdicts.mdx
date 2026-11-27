@@ -1,0 +1,84 @@
+---
+title: Verdicts
+sidebar_label: Verdicts
+description: ALLOW, REVIEW and BLOCK — what each verdict means and why anything other than ALLOW must stop the action.
+keywords: [Truslay verdicts, ALLOW, BLOCK, REVIEW, fail-closed]
+---
+
+import VerdictBadge from '@site/src/components/VerdictBadge';
+
+Every evaluation ends in exactly one verdict. The Gate treats only `ALLOW` as
+permission to execute.
+
+<div style={{display: 'flex', flexWrap: 'wrap', gap: '0.75rem', margin: '1.5rem 0'}}>
+  <VerdictBadge verdict="ALLOW" reason="policy_allowed" />
+  <VerdictBadge verdict="REVIEW" reason="requires_dual_approval" />
+  <VerdictBadge verdict="BLOCK" reason="policy_denied" />
+</div>
+
+| Verdict | Tone | What it means | Gate behaviour |
+| --- | --- | --- | --- |
+| `ALLOW` | Green | The policy graph authorized this exact action and payload. | The tool call may run. |
+| `REVIEW` | Amber | The action needs a human decision or dual approval. | Blocked until a human resolves it. |
+| `BLOCK` | Red | The action violates policy, or the decision could not be made. | The tool call never runs. |
+
+## Anything other than ALLOW is blocked
+
+This is the whole contract:
+
+```ts
+const decision = await truslay.evaluateAction({intent, payload});
+
+if (decision.verdict !== 'ALLOW') {
+  throw new Error(`Blocked by Truslay: ${decision.reason}`);
+}
+```
+
+- **`REVIEW` is not an approval.** The SDK has no approval channel, so an
+  approval verdict cannot resume execution on its own. A human must resolve it
+  in Prism and the resolution is recorded as a new, signed decision.
+- **Fail-closed beats availability.** If the Firewall is unreachable in live
+  mode, the verdict is `BLOCK` with `reason: "firewall_unavailable"`. A broken
+  endpoint never widens permissions.
+- **No verdict is a block.** If a response is missing, malformed or
+  unrecognized, treat it as denied.
+
+## The envelope
+
+```json
+{
+  "verdict": "BLOCK",
+  "reason": "self_grading_detected",
+  "latencyMs": 0.7,
+  "auditId": "trl_8x9a1c4d",
+  "signature": "ed25519:5f3b…"
+}
+```
+
+| Field | Why it exists |
+| --- | --- |
+| `verdict` | The decision the Gate enforces. |
+| `reason` | A machine-readable code for logs, routing and user-facing messages. |
+| `latencyMs` | Proof that the decision was local, not a network round trip. |
+| `auditId` | The handle for the sealed record in the ledger. |
+| `signature` | Cryptographic proof that this decision was not altered. |
+
+## Common reason codes
+
+| Reason | Verdict | Meaning |
+| --- | --- | --- |
+| `policy_denied` | `BLOCK` | The policy graph denied the action. |
+| `requires_dual_approval` | `REVIEW` | A second human must approve. |
+| `self_grading_detected` | `BLOCK` | An agent attempted an action reserved for humans. |
+| `sandbox_mode` | `ALLOW` | Sandbox decided locally; nothing was sent upstream. |
+| `firewall_unavailable` | `BLOCK` | Live mode could not reach a valid decision. |
+
+## Verdicts are evidence, not logs
+
+A log line says what a service printed. A Truslay verdict is sealed with a
+signature and appended to a ledger, and its root is anchored for external
+verification. That is why a verdict can be used in an audit: it proves what was
+decided, for which action, and when.
+
+Read [The 8 layers](/docs/architecture/the-8-layers) to see where each verdict
+is produced and sealed.
