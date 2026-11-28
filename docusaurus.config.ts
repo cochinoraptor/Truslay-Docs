@@ -7,7 +7,8 @@ const config: Config = {
   tagline:
     'Deterministic, fail-closed security for autonomous AI agents.',
 
-  favicon: 'img/favicon.svg',
+  // ?v=2 busts the 30-day cached copy of the old shield favicon.
+  favicon: 'img/favicon.svg?v=2',
 
   // Production origin. The site is served from the root by Nginx (Dokploy).
   url: 'https://docs.truslay.com',
@@ -96,7 +97,8 @@ const config: Config = {
       title: 'Truslay Docs',
       logo: {
         alt: 'Truslay',
-        src: 'img/logo.svg',
+        // ?v=2 busts the cached copy of the old shield mark in the navbar.
+        src: 'img/logo.svg?v=2',
       },
       items: [
         {
