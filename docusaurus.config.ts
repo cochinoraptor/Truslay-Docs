@@ -289,6 +289,8 @@ const config: Config = {
         applicationCategory: 'SecurityApplication',
         operatingSystem: 'Any',
         url: 'https://truslay.com',
+        // Versioned to match the navbar mark, so crawlers get the current logo.
+        image: 'https://docs.truslay.com/img/logo.svg?v=2',
         sameAs: [
           'https://github.com/cochinoraptor/Truslay-SDK',
           'https://academy.truslay.com',
